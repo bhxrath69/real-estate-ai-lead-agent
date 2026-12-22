@@ -1,0 +1,5 @@
+google-genai
+gradio>=4.44
+pypdf
+sentence-transformers
+faster-whisper
