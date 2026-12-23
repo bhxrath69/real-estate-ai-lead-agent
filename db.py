@@ -14,7 +14,11 @@ CREATE TABLE IF NOT EXISTS leads (
     budget TEXT,
     timeline TEXT,
     purpose TEXT,
-    status TEXT NOT NULL DEFAULT 'new'
+    status TEXT NOT NULL DEFAULT 'new',
+    disposition TEXT NOT NULL DEFAULT 'UNASSIGNED',
+    disposition_reason TEXT,
+    callback_at TEXT,
+    disposition_updated_at TEXT
 );
 CREATE TABLE IF NOT EXISTS visit_slots (
     id INTEGER PRIMARY KEY,
@@ -90,6 +94,17 @@ def init_db():
     conn = connect()
     try:
         conn.executescript(SCHEMA)
+        # Backward-compatible migration for existing leads.db files.
+        lead_columns = {row[1] for row in conn.execute("PRAGMA table_info(leads)").fetchall()}
+        migrations = {
+            "disposition": "TEXT NOT NULL DEFAULT 'UNASSIGNED'",
+            "disposition_reason": "TEXT",
+            "callback_at": "TEXT",
+            "disposition_updated_at": "TEXT",
+        }
+        for column, declaration in migrations.items():
+            if column not in lead_columns:
+                conn.execute(f"ALTER TABLE leads ADD COLUMN {column} {declaration}")
         if conn.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 0:
             _seed(conn)
         conn.commit()
@@ -118,10 +133,96 @@ def _seed(conn):
 
 
 def list_leads():
+    """Return all leads, including those marked DO_NOT_CALL."""
     conn = connect()
     try:
-        rows = conn.execute("SELECT phone, name FROM leads ORDER BY name").fetchall()
+        rows = conn.execute("SELECT phone, name, disposition FROM leads ORDER BY name").fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def list_callable_leads():
+    """Return only leads that may be selected for a new outbound call."""
+    conn = connect()
+    try:
+        rows = conn.execute(
+            "SELECT phone, name, disposition FROM leads "
+            "WHERE disposition != 'DO_NOT_CALL' ORDER BY name"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+CALLBACK_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S")
+
+
+def _normalize_callback(value):
+    """Return 'YYYY-MM-DD HH:MM' for an accepted format, or None if unparseable."""
+    for fmt in CALLBACK_FORMATS:
+        try:
+            return datetime.strptime(value.strip(), fmt).strftime("%Y-%m-%d %H:%M")
+        except (ValueError, AttributeError):
+            continue
+    return None
+
+
+def set_lead_disposition(phone, disposition, reason, callback_at=None):
+    """Persist the caller's explicitly expressed next-step preference."""
+    allowed = {"CALL_AGAIN", "DO_NOT_CALL", "CONTACT_SALES"}
+    if disposition not in allowed:
+        return {"ok": False, "error": "invalid_disposition"}
+    reason = (reason or "").strip()
+    if not reason:
+        return {"ok": False, "error": "reason_required"}
+
+    if callback_at is not None and disposition == "CALL_AGAIN":
+        callback_at = _normalize_callback(str(callback_at))
+        if callback_at is None:
+            return {
+                "ok": False,
+                "error": "invalid_callback_time",
+                "message": "Callback time must look like YYYY-MM-DD HH:MM.",
+            }
+
+    conn = connect()
+    try:
+        lead = conn.execute(
+            "SELECT disposition FROM leads WHERE phone = ?", (phone,)
+        ).fetchone()
+        if not lead:
+            return {"ok": False, "error": "unknown_lead"}
+
+        # DO_NOT_CALL is sticky: only the opt-out itself may be recorded again.
+        if lead["disposition"] == "DO_NOT_CALL" and disposition != "DO_NOT_CALL":
+            return {
+                "ok": False,
+                "error": "opted_out",
+                "message": "This lead has opted out of calls; the disposition was not changed.",
+            }
+
+        conn.execute(
+            "UPDATE leads SET disposition = ?, disposition_reason = ?, callback_at = ?, "
+            "disposition_updated_at = ?, "
+            "status = CASE WHEN ? = 'CALL_AGAIN' THEN 'callback_requested' "
+            "WHEN ? = 'CONTACT_SALES' THEN 'sales_followup' ELSE status END "
+            "WHERE phone = ?",
+            (disposition, reason, callback_at if disposition == "CALL_AGAIN" else None,
+             _now(), disposition, disposition, phone),
+        )
+        if disposition == "CONTACT_SALES":
+            conn.execute(
+                "INSERT INTO handoffs (phone, reason, created_at) VALUES (?, ?, ?)",
+                (phone, reason, _now()),
+            )
+        conn.commit()
+        return {
+            "ok": True,
+            "disposition": disposition,
+            "reason": reason,
+            "callback_at": callback_at if disposition == "CALL_AGAIN" else None,
+        }
     finally:
         conn.close()
 
@@ -182,7 +283,10 @@ def first_unbooked_lead_phone():
     """Return a fabricated lead with no visit yet, for the full-slot demo check."""
     conn = connect()
     try:
-        row = conn.execute("SELECT phone FROM leads WHERE phone NOT IN (SELECT phone FROM visits) ORDER BY name LIMIT 1").fetchone()
+        row = conn.execute(
+            "SELECT phone FROM leads WHERE disposition != 'DO_NOT_CALL' "
+            "AND phone NOT IN (SELECT phone FROM visits) ORDER BY name LIMIT 1"
+        ).fetchone()
         return row["phone"] if row else None
     finally:
         conn.close()
@@ -192,6 +296,13 @@ def book_visit(phone, slot_id):
     """Book one seat atomically and return the actual visit date/time."""
     conn = connect()
     try:
+        lead = conn.execute(
+            "SELECT disposition FROM leads WHERE phone = ?", (phone,)
+        ).fetchone()
+        if not lead:
+            return {"ok": False, "error": "unknown_lead"}
+        if lead["disposition"] == "DO_NOT_CALL":
+            return {"ok": False, "error": "do_not_call", "message": "This lead has opted out of calls."}
         slot = conn.execute("SELECT starts_at FROM visit_slots WHERE id = ?", (slot_id,)).fetchone()
         if not slot:
             return {"ok": False, "error": "unknown_slot", "message": "The selected site-visit slot does not exist."}
@@ -249,6 +360,8 @@ def dashboard_leads():
             SELECT l.name, l.phone, COALESCE(l.budget, '') AS budget,
                    COALESCE(l.timeline, '') AS timeline,
                    COALESCE(l.purpose, '') AS purpose, l.status,
+                   l.disposition, COALESCE(l.disposition_reason, '') AS disposition_reason,
+                   COALESCE(l.callback_at, '') AS callback_at,
                    COALESCE(vs.starts_at, '') AS visit_time,
                    COALESCE((SELECT h.reason FROM handoffs h WHERE h.phone=l.phone ORDER BY h.id DESC LIMIT 1), '') AS latest_handoff
             FROM leads l
@@ -274,6 +387,44 @@ def dashboard_slots(days_ahead=7):
             FROM visit_slots WHERE starts_at >= ? AND starts_at <= ? ORDER BY starts_at
         """, (now.isoformat(timespec="minutes"), cutoff.isoformat(timespec="minutes"))).fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def call_outcome(phone):
+    """Derive the call outcome from stored facts, not from model wording."""
+    conn = connect()
+    try:
+        lead = conn.execute("SELECT disposition FROM leads WHERE phone = ?", (phone,)).fetchone()
+        if not lead:
+            return "undecided"
+        visit = conn.execute("SELECT 1 FROM visits WHERE phone = ?", (phone,)).fetchone()
+        handoff = conn.execute("SELECT 1 FROM handoffs WHERE phone = ?", (phone,)).fetchone()
+        if visit:
+            return "visit_booked"
+        if lead["disposition"] == "CALL_AGAIN":
+            return "callback"
+        if lead["disposition"] == "CONTACT_SALES" or handoff:
+            return "transferred"
+        if lead["disposition"] == "DO_NOT_CALL":
+            return "not_interested"
+        return "undecided"
+    finally:
+        conn.close()
+
+
+def latest_conversation_records():
+    """Return the most recent saved conversation record for each lead."""
+    conn = connect()
+    try:
+        rows = conn.execute(
+            "SELECT c.phone, l.name, c.record_json, c.created_at "
+            "FROM conversation_records c JOIN leads l ON l.phone = c.phone ORDER BY c.id"
+        ).fetchall()
+        latest = {}
+        for row in rows:
+            latest[row["phone"]] = dict(row)
+        return sorted(latest.values(), key=lambda r: r["name"])
     finally:
         conn.close()
 

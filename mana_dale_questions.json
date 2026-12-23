@@ -1,0 +1,24 @@
+[
+  {
+    "question": "How many residential units are there?",
+    "expected_any": [
+      "680 units",
+      "680 residential units"
+    ]
+  },
+  {
+    "question": "Where is the project site address?",
+    "expected_any": [
+      "Survey No- 60/1 Kodathi Village",
+      "Kodathi Village, Varthur Hobli"
+    ]
+  },
+  {
+    "question": "What apartment configurations are offered?",
+    "expected_any": [
+      "3 & 4 BHK",
+      "3 BHK",
+      "4 BHK"
+    ]
+  }
+]

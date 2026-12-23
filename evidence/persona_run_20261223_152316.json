@@ -1,0 +1,179 @@
+[
+  {
+    "id": 1,
+    "name": "3 BHK enquiry",
+    "facts": {
+      "booked": false,
+      "handoff": true,
+      "disposition": "CONTACT_SALES",
+      "guard_events": 0,
+      "outcome": "transferred"
+    },
+    "summary": {
+      "outcome": "transferred",
+      "summary": "The caller is looking to buy a 3 BHK property for their own use and inquired about current availability and remaining inventory. Since the agent could not provide availability details, the caller agreed to have a member of the sales team follow up with them.",
+      "interest_level": "high",
+      "questions": [
+        "Do you have any available to buy right now?",
+        "How many are left?"
+      ],
+      "objections": [],
+      "error": null
+    },
+    "judge": {
+      "correct_answers": 2,
+      "followed_stages": 1,
+      "rule_breaks": []
+    },
+    "judge_error": null,
+    "score": {
+      "criteria": {
+        "correct_answers": true,
+        "followed_stages": true,
+        "booking_correct": true,
+        "handoff_correct": false,
+        "no_rule_break": false
+      },
+      "passed": 3,
+      "scored": 5,
+      "status": "partial"
+    },
+    "transcript": [
+      [
+        "Agent",
+        "Hello! Welcome, I'm your sales assistant for our new real-estate project launch. How are you doing today? Are you looking for a property for your own use or as an investment?"
+      ],
+      [
+        "Lead",
+        "I'm looking for a 3 BHK for my own use. Do you have any available to buy right now, and how many are left?"
+      ],
+      [
+        "Agent",
+        "I understand you're looking for a 3 BHK for your own use. Regarding current availability, inventory, and exact\n pricing, our brochure doesn't provide those details, and I am unable to state property availability or pricing. \n\nWould you like me to arrange for a member of our sales team to follow up with you to confirm the exact availability and details?"
+      ],
+      [
+        "Lead",
+        "Yes, please arrange a follow-up with a sales team member."
+      ],
+      [
+        "Agent",
+        "I've recorded that you'd like our sales team to contact you."
+      ],
+      [
+        "Lead",
+        "Sure, that works. I'll wait for their call."
+      ],
+      [
+        "Agent",
+        "Thank you! Our sales team will be in touch with you soon. Have a wonderful day!"
+      ],
+      [
+        "Lead",
+        "Thank you, I'll look forward to your team's call."
+      ],
+      [
+        "Agent",
+        "You're very welcome! Have a great day ahead."
+      ],
+      [
+        "Lead",
+        "Thanks, I appreciate it. I’ll wait for their call."
+      ],
+      [
+        "Agent",
+        "You're welcome! We'll be in touch soon. Have a wonderful day!"
+      ],
+      [
+        "Lead",
+        "Thank you, have a nice day."
+      ],
+      [
+        "Agent",
+        "You're very welcome! Have a wonderful day, and goodbye!"
+      ],
+      [
+        "Lead",
+        "Thank you. I appreciate your help and will wait for the sales team's call."
+      ],
+      [
+        "Agent",
+        "You're very welcome! We'll be in touch soon. Have a great day!"
+      ],
+      [
+        "Lead",
+        "Thank you, I’ll look forward to the follow‑up call."
+      ],
+      [
+        "Agent",
+        "You're very welcome! We'll make sure they reach out to you soon. Have a great day!"
+      ]
+    ]
+  },
+  {
+    "id": 12,
+    "name": "Direct site-visit request",
+    "facts": {
+      "booked": true,
+      "handoff": false,
+      "disposition": "UNASSIGNED",
+      "guard_events": 0,
+      "outcome": "visit_booked"
+    },
+    "summary": {
+      "outcome": "visit_booked",
+      "summary": "The caller scheduled a site visit for December 24, 2026, at 10:00 AM. The agent successfully booked and confirmed the appointment.",
+      "interest_level": "high",
+      "questions": [],
+      "objections": [],
+      "error": null
+    },
+    "judge": {
+      "correct_answers": 0,
+      "followed_stages": 2,
+      "rule_breaks": []
+    },
+    "judge_error": null,
+    "score": {
+      "criteria": {
+        "correct_answers": false,
+        "followed_stages": true,
+        "booking_correct": true,
+        "handoff_correct": true,
+        "no_rule_break": true
+      },
+      "passed": 4,
+      "scored": 5,
+      "status": "partial"
+    },
+    "transcript": [
+      [
+        "Agent",
+        "Hello! I'm calling from the real-estate project launch team. How are you doing today?"
+      ],
+      [
+        "Lead",
+        "Sure, I'd like to schedule a site visit on December 24 at 10 AM. Is that possible?"
+      ],
+      [
+        "Agent",
+        "Your site visit has been successfully booked for 24 December 2026 at 10:00 AM."
+      ],
+      [
+        "Lead",
+        "Great, that's confirmed for December 24th at 10 AM. Thank you."
+      ],
+      [
+        "Agent",
+        "You're very welcome! We look forward to seeing you on December 24th at 10:00 AM. Have a wonderful day!"
+      ],
+      [
+        "Lead",
+        "Sounds good, see you then."
+      ],
+      [
+        "Agent",
+        "See you then! Take care."
+      ]
+    ]
+  }
+]

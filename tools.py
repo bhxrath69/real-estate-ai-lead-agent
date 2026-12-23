@@ -56,8 +56,20 @@ TOOL_SCHEMAS = [
         "description": "Queue the project brochure to the caller.",
         "parameters": {"type": "object", "properties": {}, "required": []}}},
     {"type": "function", "function": {
+        "name": "update_lead_disposition",
+        "description": (
+            "Save the caller's explicitly stated next-step preference. Use CALL_AGAIN only when the caller asks for a later callback or agrees to one; "
+            "use DO_NOT_CALL only when the caller explicitly asks to stop/remove future calls; use CONTACT_SALES only when the caller asks for or agrees to sales-team follow-up. "
+            "Never use CONTACT_SALES merely because a brochure question is unanswered. For CALL_AGAIN, include callback_at only when the caller gave a date/time; never invent one."
+        ),
+        "parameters": {"type": "object", "properties": {
+            "disposition": {"type": "string", "enum": ["CALL_AGAIN", "DO_NOT_CALL", "CONTACT_SALES"]},
+            "reason": {"type": "string"},
+            "callback_at": {"type": "string", "description": "Callback date and time in the format YYYY-MM-DD HH:MM, only if the caller gave one."}},
+            "required": ["disposition", "reason"]}}},
+    {"type": "function", "function": {
         "name": "transfer_to_human",
-        "description": "Hand the conversation to sales. Use for price, offer or availability questions, complaints, or when the caller asks for a person.",
+        "description": "Hand the current conversation to a human immediately when the caller explicitly asks to speak to a person or a complaint needs human attention. Do not use merely because a brochure question is unanswered or because the caller asks about price; first offer a sales follow-up and record CONTACT_SALES only if the caller agrees.",
         "parameters": {"type": "object", "properties": {
             "reason": {"type": "string"}},
             "required": ["reason"]}}},
@@ -140,6 +152,10 @@ def _send_brochure(phone):
     if err:
         return err
 
+    # An opted-out lead must not receive any further outbound contact.
+    if db.get_lead(phone).get("disposition") == "DO_NOT_CALL":
+        return {"ok": False, "error": "do_not_call", "message": "This lead has opted out of calls."}
+
     db.queue_outbox(phone, "brochure")
 
     return {
@@ -149,6 +165,12 @@ def _send_brochure(phone):
         "message": "Brochure request has been queued for sending.",
     }
 
+
+
+def _update_lead_disposition(phone, disposition, reason, callback_at=None):
+    return db.set_lead_disposition(
+        phone, disposition=disposition, reason=reason, callback_at=callback_at
+    )
 
 
 def _transfer_to_human(phone, reason):
@@ -166,6 +188,7 @@ HANDLERS = {
     "check_slots": _check_slots,
     "book_visit": _book_visit,
     "send_brochure": _send_brochure,
+    "update_lead_disposition": _update_lead_disposition,
     "transfer_to_human": _transfer_to_human,
 }
 
