@@ -114,6 +114,12 @@ check("guard blocks an offer statement",
       agent.is_restricted_claim("We have a special discount offer.") is True)
 check("guard blocks plot availability",
       agent.is_restricted_claim("Plot 12 is available.") is True)
+check("guard allows a lead budget before the word budget",
+      agent.is_restricted_claim("Got it, a 1.2 crore budget for your own use.") is False)
+check("guard allows a lead budget after the word budget",
+      agent.is_restricted_claim("Your budget is around 1.2 crore.") is False)
+check("guard still blocks an explicit property price",
+      agent.is_restricted_claim("The property price is 1.2 crore.") is True)
 check("guard allows a confirmed site-visit slot",
       agent.is_restricted_claim("The 10 AM site-visit slot is available.") is False)
 
